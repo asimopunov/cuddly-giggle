@@ -674,6 +674,92 @@ public:
                   << total_distance << " km" << std::endl;
     }
 
+    void testHeldKarpSimpleExample() {
+        beginTest("Held-Karp Simple Example (D/A/B/C)");
+    
+        // Distances from the worked example:
+        // D (base) -> A = 2, D -> B = 5, D -> C = 7
+        // A -> B = 3, A -> C = 6
+        // B -> C = 4
+        // We build an (n+1) x (n+1) matrix where index 0..n-1 are deliveries A,B,C
+        // and index n is the base (D).
+        const int n = 3;
+        std::vector<std::vector<double>> edge_costs(n + 1, std::vector<double>(n + 1, 0.0));
+    
+        // A=0, B=1, C=2, Base(D)=3
+        edge_costs[0] = {0.0, 3.0, 6.0, 2.0}; // A -> [A,B,C,Base]
+        edge_costs[1] = {3.0, 0.0, 4.0, 5.0}; // B -> [A,B,C,Base]
+        edge_costs[2] = {6.0, 4.0, 0.0, 7.0}; // C -> [A,B,C,Base]
+        edge_costs[3] = {2.0, 5.0, 7.0, 0.0}; // Base -> [A,B,C,Base]
+    
+        // Solve using Held-Karp DP solver (assumes HeldKarpDPSolver is available in project).
+        HeldKarpDPSolver solver;
+        auto order = solver.solve(n, edge_costs);
+    
+        // Print reconstructed delivery order (indices) and human-friendly names.
+        std::cout << "\n  Held-Karp reconstructed delivery order (indices):";
+        for (int idx : order) std::cout << " " << idx;
+        std::cout << std::endl;
+    
+        std::cout << "  Human route: D -> ";
+        for (size_t i = 0; i < order.size(); ++i) {
+            char name = static_cast<char>('A' + order[i]);
+            std::cout << name;
+            if (i + 1 < order.size()) std::cout << " -> ";
+        }
+        std::cout << " -> D\n";
+    
+        // Compute total cost including return to base and print it.
+        int base_idx = n;
+        double total = 0.0;
+        if (!order.empty()) {
+            total += edge_costs[base_idx][order[0]];
+            for (size_t i = 0; i + 1 < order.size(); ++i) {
+                total += edge_costs[order[i]][order[i + 1]];
+            }
+            total += edge_costs[order.back()][base_idx];
+        }
+    
+        std::cout << "  Total tour cost (including return to base): " << total << std::endl;
+    
+        // Expect the example total cost to be 16.0 (as shown in the worked example).
+        assertEqual(total, 16.0, 1e-9, "Held-Karp example total cost is 16.0");
+    
+        // -----------------------
+        // NEW: checks that the solver returned the expected ordering
+        // -----------------------
+    
+        // 1) Check the solver returned the correct number of deliveries
+        assertEqual(static_cast<double>(order.size()), static_cast<double>(n), 0.1,
+                    "Held-Karp returned correct number of deliveries");
+    
+        // 2) Check the exact order matches expected (A,B,C -> indices 0,1,2)
+        //    If you prefer to allow any optimal permutation, replace this strict check
+        //    with a check that the total cost equals the optimal cost (already asserted above).
+        std::vector<int> expected = {0, 1, 2};
+        bool order_matches = (order.size() == expected.size());
+        for (size_t i = 0; i < order.size() && order_matches; ++i) {
+            if (order[i] != expected[i]) order_matches = false;
+        }
+        assertTrue(order_matches, "Held-Karp returned expected delivery order A, B, C");
+    
+        // 3) Sanity: also verify the returned indices are a permutation of 0..n-1
+        {
+            std::vector<bool> seen(n, false);
+            bool is_perm = (order.size() == static_cast<size_t>(n));
+            for (int v : order) {
+                if (v < 0 || v >= n) { is_perm = false; break; }
+                if (seen[v]) { is_perm = false; break; } // duplicate
+                seen[v] = true;
+            }
+            if (is_perm) {
+                assertTrue(true, "Returned order is a valid permutation of deliveries 0..n-1");
+            } else {
+                assertTrue(false, "Returned order is NOT a valid permutation of deliveries");
+            }
+        }
+    }
+
     void runAllTests() {
         testHaversineDistance();
         testInputValidation();
@@ -689,6 +775,7 @@ public:
         testFiveDeliveries();
         testPerformanceWithTenDeliveries();
         testRealWorldScenario();
+        testHeldKarpSimpleExample();
     }
 };
 
