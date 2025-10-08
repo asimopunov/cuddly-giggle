@@ -93,11 +93,14 @@ public:
     if (num_deliveries == 0) return {};
     
     const int base_index = num_deliveries;
-    const int FULL_MASK = (1 << num_deliveries);
-    constexpr double INF = 1e300;
+    const int FULL_MASK = (1 << num_deliveries); //ALL_VISITS_MASK
+    constexpr double INF = std::numeric_limits<double>::infinity();
     
+    // DP minimum_cost[mask][j]
+    // = min cost to start at base, visit subset mask and finish at delivery j
     std::vector<std::vector<double>> minimum_cost(
         FULL_MASK, std::vector<double>(num_deliveries, INF));
+
     std::vector<std::vector<int>> parent_delivery(
         FULL_MASK, std::vector<int>(num_deliveries, -1));
 
