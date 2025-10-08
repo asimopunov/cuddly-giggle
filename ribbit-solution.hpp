@@ -329,7 +329,7 @@ public:
   std::pair<double, std::vector<int>> optimizeFuelStops(
       const std::vector<int>& delivery_order) const {
     
-    constexpr double INF = 1e300;
+    constexpr double INF = std::numeric_limits<double>::infinity();
     
     std::vector<double> minimum_cost(num_deliveries_ + 1, INF);
     std::vector<int> previous_split_point(num_deliveries_ + 1, -1);
