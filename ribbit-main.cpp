@@ -1,4 +1,4 @@
-#include "ribbit-solution.hpp"
+#include "ribbit-tests.hpp"
 
 int main() {
     std::cout << std::string(60, '=') << std::endl;
