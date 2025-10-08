@@ -331,6 +331,19 @@ public:
     
     constexpr double INF = std::numeric_limits<double>::infinity();
     
+    // Pre-compute all segment costs: segment_cost_table[i][j] = cost of Base -> deliveries[i..j] -> Base
+    std::vector<std::vector<double>> segment_cost_table(num_deliveries_, 
+                                                         std::vector<double>(num_deliveries_, INF));
+    
+    for (int i = 0; i < num_deliveries_; ++i) {
+      for (int j = i; j < num_deliveries_; ++j) {
+        segment_cost_table[i][j] = calculateSegmentCost(delivery_order, i, j);
+      }
+    }
+    // A -> B -> C -> D
+    // B -> C -> D
+    // C -> D
+    // D
 
     //minimum_cost[k] is the best total cost to complete the first k deliveries in delivery_order (indices [0..k-1])
     std::vector<double> minimum_cost(num_deliveries_ + 1, INF);
@@ -348,10 +361,10 @@ public:
       // If delivery_order = [A,B,C] and k=3, the loop considers last segments [A..C], [B..C], and [C]. [A..C] might be infeasible or just more expensive than splitting at B
       for (int i = 0; i < k; ++i) {
         // Try making the last trip cover deliveries [i..k-1]
-        // Calculate segment cost: Base -> deliveries[start:end] -> Base
-        double segment_cost = calculateSegmentCost(delivery_order, i, k - 1);
+        // Look up pre-computed segment cost: Base -> deliveries[i..k-1] -> Base
+        double segment_cost = segment_cost_table[i][k - 1];
         // segment_cost is Base -> deliveries[i..k-1] -> Base;
-        // if INF, that trip isn’t possible with current fuel.
+        // if INF, that trip isn't possible with current fuel.
         if (segment_cost >= INF) continue;
         
         // Total = best plan for the first i deliveries + this last trip
