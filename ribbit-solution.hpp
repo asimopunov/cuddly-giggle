@@ -92,39 +92,77 @@ public:
     
     if (num_deliveries == 0) return {};
     
+    // base_index: index of the depot / start (assumed to be last index in edge_costs).
     const int base_index = num_deliveries;
-    const int FULL_MASK = (1 << num_deliveries); //ALL_VISITS_MASK
+
+    // FULL_MASK is 2^n. Each bit represents whether a delivery (0..n-1) has been visited.
+    // e.g. if num_deliveries==3: FULL_MASK == 8 (binary 1000), valid masks are 0..7.
+    const int FULL_MASK = (1 << num_deliveries); 
+
+    // Infinity for unreachable states.
     constexpr double INF = std::numeric_limits<double>::infinity();
     
-    // DP minimum_cost[mask][j]
-    // = min cost to start at base, visit subset mask and finish at delivery j
+    // -----------------------------------------------------------
+    // DP table:
+    // minimum_cost[mask][j] = minimum cost to start at base, visit exactly the set `mask`
+    // (mask uses bits 0..n-1) and finish at delivery `j` (where j is included in mask).
+    // mask ranges [0, FULL_MASK-1], j ranges [0, num_deliveries-1].
+    // -----------------------------------------------------------
     std::vector<std::vector<double>> minimum_cost(
         FULL_MASK, std::vector<double>(num_deliveries, INF));
 
+    // parent_delivery[mask][j] records the previous delivery index `i` that led to the
+    // best known minimum_cost[mask][j]. This enables reconstructing the path.
     std::vector<std::vector<int>> parent_delivery(
         FULL_MASK, std::vector<int>(num_deliveries, -1));
 
+    // ---------------------
+    // Base case: single-delivery masks.
+    // If mask == (1 << k) and we end at k, the cost is simply cost(base -> k).
+    // This seeds the dynamic program.
+    // ---------------------
     for (int delivery = 0; delivery < num_deliveries; ++delivery) {
       int single_delivery_mask = (1 << delivery);
       minimum_cost[single_delivery_mask][delivery] = edge_costs[base_index][delivery];
+      // parent stays -1 because we came directly from base (no previous delivery).
     }
 
+    // ---------------------
+    // Main DP loop.
+    // We iterate over all masks (subsets of deliveries) and for each valid ending `ending_delivery`
+    // attempt to extend the tour by visiting a yet-unvisited delivery `next_delivery`.
+    // Note: masks are iterated increasing from 1..FULL_MASK-1. This works because every extension
+    // always creates a larger mask (we only rely on already computed smaller masks).
+    // ---------------------
     for (int visited_mask = 1; visited_mask < FULL_MASK; ++visited_mask) {
+
+      // ending_delivery - The index of the delivery where the current partial route (DP state) ends
       for (int ending_delivery = 0; ending_delivery < num_deliveries; ++ending_delivery) {
+
+        // If ending_delivery is not in visited_mask, skip — this state is invalid.
         if (!(visited_mask & (1 << ending_delivery))) continue;
         
         double current_cost = minimum_cost[visited_mask][ending_delivery];
+        // If this state is unreachable, skip.
         if (current_cost >= INF) continue;
         
+        // unvisited_mask: bits for deliveries we haven't visited (within 0..n-1).
+        // (FULL_MASK - 1) is the mask with all delivery bits set.
         int unvisited_mask = (~visited_mask) & (FULL_MASK - 1);
+
+        // Iterate over individual set bits of unvisited_mask:
+        // `remaining_bits` loops through each 1-bit; the trick (x & -x) isolates lowest set bit.
         for (int remaining_bits = unvisited_mask; remaining_bits; 
              remaining_bits &= (remaining_bits - 1)) {
-          int single_bit = remaining_bits & -remaining_bits;
-          int next_delivery = __builtin_ctz(single_bit);
+          int single_bit = remaining_bits & -remaining_bits; // lowest set bit
+          int next_delivery = __builtin_ctz(single_bit);  // index of that bit
           
+          // Cost to extend the route: cost so far + cost(ending_delivery -> next_delivery)
           double new_cost = current_cost + edge_costs[ending_delivery][next_delivery];
-          int new_mask = visited_mask | (1 << next_delivery);
+          int new_mask = visited_mask | (1 << next_delivery); //turns on the bit for next_delivery
           
+          // Relaxation: if we found a better way to reach new_mask finishing at next_delivery,
+          // update cost and record parent (we came from ending_delivery).
           if (new_cost < minimum_cost[new_mask][next_delivery]) {
             minimum_cost[new_mask][next_delivery] = new_cost;
             parent_delivery[new_mask][next_delivery] = ending_delivery;
@@ -133,6 +171,12 @@ public:
       }
     }
 
+    // ---------------------
+    // Finalization: all_visited_mask has all delivery bits set.
+    // At this point, minimum_cost[all_visited_mask][j] is the best cost to start at base,
+    // visit all deliveries, and finish at delivery j (but NOT including the cost to return to base).
+    // In the canonical TSP (start & end at base), we must add cost(j -> base) and pick the best j.
+    // ---------------------
     int all_visited_mask = FULL_MASK - 1;
     auto min_it = std::min_element(
         minimum_cost[all_visited_mask].begin(),
@@ -143,6 +187,12 @@ public:
     }
     
     int best_ending_delivery = std::distance(minimum_cost[all_visited_mask].begin(), min_it);
+
+    // ---------------------
+    // Reconstruct delivery order from parent_delivery.
+    // We know the tour ends at best_ending_delivery and mask == all_visited_mask. Walk parents
+    // backwards to recover the sequence of deliveries in reverse, then invert.
+    // ---------------------
     std::vector<int> delivery_order(num_deliveries);
     int current_delivery = best_ending_delivery;
     int current_mask = all_visited_mask;
@@ -150,10 +200,16 @@ public:
     for (int position = num_deliveries - 1; position >= 0; --position) {
       delivery_order[position] = current_delivery;
       int previous_delivery = parent_delivery[current_mask][current_delivery];
+      // Remove current_delivery bit from the mask: we move to the smaller subproblem.
       current_mask ^= (1 << current_delivery);
       current_delivery = previous_delivery;
+      // If previous_delivery == -1 here, it means we reached a delivery that was directly reached
+      // from the base in the base case (that's valid). After setting current_delivery to -1,
+      // the next loop iteration must not try to index parent_delivery with -1; however, in a
+      // correct DP trace the loop will finish after consuming all positions. Still be mindful.
     }
-    
+
+    // delivery_order is the sequence of deliveries (indices 0..n-1) in visit order.
     return delivery_order;
   }
 };
