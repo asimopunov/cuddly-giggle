@@ -178,15 +178,22 @@ public:
     // In the canonical TSP (start & end at base), we must add cost(j -> base) and pick the best j.
     // ---------------------
     int all_visited_mask = FULL_MASK - 1;
-    auto min_it = std::min_element(
-        minimum_cost[all_visited_mask].begin(),
-        minimum_cost[all_visited_mask].end());
     
-    if (*min_it >= INF) {
-      throw std::runtime_error("No valid delivery order found (Held-Karp)");
+    // Find the best ending delivery by considering the return-to-base cost
+    double best_total_cost = INF;
+    int best_ending_delivery = -1;
+    
+    for (int j = 0; j < num_deliveries; ++j) {
+      double cost_with_return = minimum_cost[all_visited_mask][j] + edge_costs[j][base_index];
+      if (cost_with_return < best_total_cost) {
+        best_total_cost = cost_with_return;
+        best_ending_delivery = j;
+      }
     }
     
-    int best_ending_delivery = std::distance(minimum_cost[all_visited_mask].begin(), min_it);
+    if (best_total_cost >= INF) {
+      throw std::runtime_error("No valid delivery order found (Held-Karp)");
+    }
 
     // ---------------------
     // Reconstruct delivery order from parent_delivery.
