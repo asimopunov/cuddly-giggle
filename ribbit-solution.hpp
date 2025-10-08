@@ -331,25 +331,38 @@ public:
     
     constexpr double INF = std::numeric_limits<double>::infinity();
     
+
+    //minimum_cost[k] is the best total cost to complete the first k deliveries in delivery_order (indices [0..k-1])
     std::vector<double> minimum_cost(num_deliveries_ + 1, INF);
+    minimum_cost[0] = 0.0; //base case: no deliveries, cost is 0
+
     std::vector<int> previous_split_point(num_deliveries_ + 1, -1);
-    minimum_cost[0] = 0.0;
     
-    for (int k = 1; k <= num_deliveries_; ++k) {
+    for (int k = 1; k <= num_deliveries_; ++k) { 
+      //k is the index of the delivery where the current partial route (DP state) ends
+      //grabs a segment of the route, from i to k-1
       double best_cost = INF;
       int best_refuel_point = -1;
       
+
+      // If delivery_order = [A,B,C] and k=3, the loop considers last segments [A..C], [B..C], and [C]. [A..C] might be infeasible or just more expensive than splitting at B
       for (int i = 0; i < k; ++i) {
+        // Try making the last trip cover deliveries [i..k-1]
+        // Calculate segment cost: Base -> deliveries[start:end] -> Base
         double segment_cost = calculateSegmentCost(delivery_order, i, k - 1);
+        // segment_cost is Base -> deliveries[i..k-1] -> Base;
+        // if INF, that trip isn’t possible with current fuel.
         if (segment_cost >= INF) continue;
         
+        // Total = best plan for the first i deliveries + this last trip
         double total_cost = minimum_cost[i] + segment_cost;
-        if (total_cost < best_cost) {
+        if (total_cost < best_cost) { //at i = 0, best_cost is INF, so total_cost will be set to segment_cost, then best_cost will be set to total_cost and best_refuel_point will be set to i
           best_cost = total_cost;
           best_refuel_point = i;
         }
       }
       
+      // Save: best total for the first k deliveries, and where that last trip started
       minimum_cost[k] = best_cost;
       previous_split_point[k] = best_refuel_point;
     }
@@ -400,11 +413,16 @@ private:
       int end_index) const {
     
     constexpr double INF = std::numeric_limits<double>::infinity();
+
+    //indexing scheme: 
+    //deliveries occupy indices 0..(n-1), and the base is placed at index n.
     const int base_index = num_deliveries_;
     
+    // If the distance from the base to the start index is greater than the fuel capacity, return infinity, this is because each segment fits between two bases, starts at a base and ends at a base.
     if (distance_km_[base_index][delivery_order[start_index]] > fuel_capacity_km_) {
       return INF;
     }
+
     double cumulative_distance = distance_km_[base_index][delivery_order[start_index]];
     double total_cost = edge_cost_[base_index][delivery_order[start_index]];
 
@@ -419,13 +437,16 @@ private:
       total_cost += edge_cost_[delivery_order[k]][delivery_order[k+1]];
     }
     
+    // needs to be able to fly back to the base
     if (distance_km_[delivery_order[end_index]][base_index] > fuel_capacity_km_) {
       return INF;
     }
+
     cumulative_distance += distance_km_[delivery_order[end_index]][base_index];
     if (cumulative_distance > fuel_capacity_km_) {
       return INF;
     }
+    // this could be the cost of time or distance
     total_cost += edge_cost_[delivery_order[end_index]][base_index];
     
     return total_cost;
